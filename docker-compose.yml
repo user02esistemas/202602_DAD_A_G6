@@ -1,0 +1,15 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sql_server
+    restart: always
+    environment:
+      SA_PASSWORD: "${SA_PASSWORD:-YourStrong!Passw0rd}"
+      ACCEPT_EULA: Y
+      MSSQL_PID: Developer
+    ports:
+      - "1443:1433"
+    volumes:
+      - type: bind
+        source: ${FARMACORE_SQL_DATA_PATH:-C:\Users\draco\sqldata}
+        target: /var/opt/mssql/data

@@ -1,0 +1,19 @@
+{
+  "name": "farmacore",
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "web-dev": "npm --prefix farmacore-web run dev",
+    "mobile-dev": "npm --prefix farmacore-mobile run dev",
+    "backend-dev": "npm --prefix farmacore-api run dev",
+    "build": "npm run build:api && npm run build:web && npm run build:mobile",
+    "build:api": "npm --prefix farmacore-api run build",
+    "build:web": "npm --prefix farmacore-web run build",
+    "build:mobile": "npm --prefix farmacore-mobile run build",
+    "db:generate": "npm --prefix farmacore-api run db:generate",
+    "db:push": "npm --prefix farmacore-api run db:push",
+    "seed": "npm --prefix farmacore-api run seed"
+  }
+}

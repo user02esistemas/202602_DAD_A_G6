@@ -1,0 +1,13 @@
+# Node modules
+node_modules/
+# Build output
+build/
+dist/
+# Capacitor files
+.cordova/
+.platforms/
+.capacitor.config.json
+# Logs
+*.log
+.DS_Store
+Thumbs.db

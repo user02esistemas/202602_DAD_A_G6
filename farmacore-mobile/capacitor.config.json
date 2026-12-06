@@ -1,0 +1,6 @@
+{
+  "appId": "com.example.farmacore",
+  "appName": "FarmaCore Mobile",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}

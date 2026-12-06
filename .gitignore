@@ -1,0 +1,13 @@
+# Global ignore for all subprojects
+node_modules/
+**/dist
+**/build
+.env
+.DS_Store
+*.log
+coverage/
+.gradle/
+android/.gradle/
+android/app/build/
+ios/Pods/
+farmacore-api/

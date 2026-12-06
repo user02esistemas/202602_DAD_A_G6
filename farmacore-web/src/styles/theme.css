@@ -1,0 +1,206 @@
+/* Theme variables for Bootstrap */
+
+:root {
+  /* Primario - Verde Esmeralda */
+  --bs-primary-rgb: 16,185,129;
+  --bs-primary: #10B981;
+  --bs-primary-hover: #059669;
+  --bs-primary-bg-subtle: #ECFDF5;
+
+  /* Blanco Puro */
+  --bs-white: #FFFFFF;
+
+  /* Madera Clara */
+  --bs-secondary-rgb: 212,163,115;
+  --bs-secondary: #D4A373;
+  --bs-tertiary-bg: #F5EBE0;
+
+  /* Texto principal */
+  --bs-body-color: #1F2937;
+}
+
+/* Override Bootstrap defaults if needed */
+body {
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
+}
+
+.report-page {
+  max-width: 1680px;
+}
+
+.report-eyebrow {
+  color: #059669;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
+.report-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+  padding: .8rem;
+  border: 1px solid #e5e7eb;
+  border-radius: .9rem;
+  background: #fff;
+}
+
+.report-filters label,
+.report-product-select {
+  display: grid;
+  gap: .25rem;
+  color: #6b7280;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.report-filters input,
+.report-product-select select {
+  min-height: 38px;
+  padding: .4rem .55rem;
+  border: 1px solid #d1d5db;
+  border-radius: .45rem;
+  background: #fff;
+  color: #1f2937;
+}
+
+.report-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.report-kpis article,
+.report-card {
+  min-width: 0;
+  padding: 1.15rem;
+  border: 1px solid #e6e9ed;
+  border-radius: .9rem;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(31 41 55 / 4%);
+}
+
+.report-kpis article {
+  display: grid;
+  gap: .3rem;
+}
+
+.report-kpis article > span {
+  color: #6b7280;
+  font-size: .83rem;
+}
+
+.report-kpis article strong {
+  color: #111827;
+  font-size: clamp(1.25rem, 2vw, 1.8rem);
+  line-height: 1.2;
+}
+
+.report-kpis article small {
+  color: #6b7280;
+}
+
+.report-card-total {
+  color: #059669;
+}
+
+.report-chart {
+  padding-top: 1rem;
+}
+
+.report-chart svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.report-axis {
+  stroke: #e5e7eb;
+  stroke-width: 1;
+}
+
+.report-line {
+  fill: none;
+  stroke: #10b981;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.report-point {
+  fill: #059669;
+  stroke: white;
+  stroke-width: 2;
+}
+
+.report-bars {
+  display: grid;
+  gap: .65rem;
+}
+
+.report-bar-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(50px, 1.5fr) 2rem;
+  align-items: center;
+  gap: .55rem;
+  font-size: .78rem;
+}
+
+.report-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.report-bar-track {
+  height: .55rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #ecfdf5;
+}
+
+.report-bar-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #10b981;
+}
+
+.report-table {
+  font-size: .86rem;
+}
+
+.report-table thead th {
+  color: #6b7280;
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+  .report-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+  }
+
+  .report-kpis article,
+  .report-card {
+    padding: .9rem;
+  }
+
+  .report-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-filters button {
+    grid-column: 1 / -1;
+  }
+
+  .report-bar-row {
+    grid-template-columns: minmax(90px, 1fr) minmax(35px, 1fr) 2rem;
+  }
+}

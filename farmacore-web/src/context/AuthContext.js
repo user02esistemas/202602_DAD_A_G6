@@ -1,0 +1,35 @@
+import { jsx as _jsx } from "react/jsx-runtime";
+import { createContext, useState } from "react";
+import { login as apiLogin, logout as apiLogout } from "../api";
+export const AuthContext = createContext({ token: null, role: null, login: async () => { }, logout: () => { } });
+function readStoredSession() {
+    const token = localStorage.getItem("token");
+    if (!token)
+        return { token: null, role: null };
+    try {
+        const encodedPayload = token.split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/");
+        if (!encodedPayload)
+            throw new Error("Invalid token");
+        const payload = JSON.parse(atob(encodedPayload));
+        if (typeof payload.rol !== "string" || (payload.exp && payload.exp * 1000 <= Date.now())) {
+            throw new Error("Expired or invalid token");
+        }
+        return { token, role: payload.rol };
+    }
+    catch {
+        localStorage.removeItem("token");
+        return { token: null, role: null };
+    }
+}
+export const AuthProvider = ({ children }) => {
+    const [session, setSession] = useState(readStoredSession);
+    const login = async (username, password) => {
+        const data = await apiLogin(username, password);
+        setSession({ token: data.token, role: data.user.role });
+    };
+    const logout = () => {
+        apiLogout();
+        setSession({ token: null, role: null });
+    };
+    return (_jsx(AuthContext.Provider, { value: { ...session, login, logout }, children: children }));
+};

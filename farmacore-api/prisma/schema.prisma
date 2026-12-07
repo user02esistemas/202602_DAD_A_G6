@@ -1,0 +1,166 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+model Rol {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  usuarios Usuario[]
+}
+
+model Usuario {
+  id             Int                    @id @default(autoincrement())
+  username       String                 @unique
+  nombre         String
+  passwordHash   String
+  rolId          Int
+  rol            Rol                    @relation(fields: [rolId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cajas          Caja[]
+  ventas         Venta[]
+  movimientos    MovimientoInventario[]
+}
+
+model Caja {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  usuario   Usuario   @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  apertura  Float
+  estado    String    @default("OPEN")
+  openedAt  DateTime  @default(now())
+  closedAt  DateTime?
+  ventas    Venta[]
+}
+
+model Cliente {
+  id              Int      @id @default(autoincrement())
+  nombre          String
+  documento       String?  @unique
+  telefono        String?
+  email           String?
+  fechaNacimiento DateTime? @db.Date
+  ventas          Venta[]
+}
+
+model Venta {
+  id           Int           @id @default(autoincrement())
+  usuarioId    Int
+  usuario      Usuario       @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cajaId       Int
+  caja         Caja          @relation(fields: [cajaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  clienteId    Int?
+  cliente      Cliente?      @relation(fields: [clienteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  metodoPago   String
+  total        Float         @default(0)
+  subtotalBruto Float?
+  descuentoTotal Float?
+  promocionesAplicadas String?
+  gananciaReal Float         @default(0)
+  createdAt    DateTime      @default(now())
+  detalles     DetalleVenta[]
+  comprobante  Comprobante?
+  solicitudIdempotencia SolicitudVenta?
+}
+
+model SolicitudVenta {
+  idempotencyKey String   @id @db.NVarChar(128)
+  solicitudHash  String
+  usuarioId      Int
+  ventaId        Int      @unique
+  createdAt      DateTime @default(now())
+  venta          Venta    @relation(fields: [ventaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model DetalleVenta {
+  id             Int         @id @default(autoincrement())
+  ventaId        Int
+  venta          Venta       @relation(fields: [ventaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  medicamentoId  Int
+  medicamento    Medicamento @relation(fields: [medicamentoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  loteId         Int?
+  lote           Lote?       @relation(fields: [loteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cantidad       Int
+  precioUnitario Float
+  descuento      Float       @default(0)
+  subtotal       Float
+}
+
+model Comprobante {
+  id        Int      @id @default(autoincrement())
+  ventaId   Int      @unique
+  venta     Venta    @relation(fields: [ventaId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  numero    String   @unique
+  tipo      String   @default("BOLETA")
+  estadoEmision String @default("PENDIENTE")
+  codigoVerificacion String?
+  fechaEmision DateTime?
+  mensajeEmision String?
+  createdAt DateTime @default(now())
+}
+
+model Proveedor {
+  id       Int              @id @default(autoincrement())
+  nombre   String
+  ruc      String           @unique
+  pedidos  PedidoProveedor[]
+}
+
+model PedidoProveedor {
+  id          Int             @id @default(autoincrement())
+  numero      String?
+  proveedorId Int
+  proveedor   Proveedor       @relation(fields: [proveedorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  estado      String          @default("PENDIENTE")
+  createdAt   DateTime        @default(now())
+  detalles    DetallePedido[]
+}
+
+model DetallePedido {
+  id                 Int             @id @default(autoincrement())
+  pedidoId           Int
+  pedido             PedidoProveedor @relation(fields: [pedidoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  medicamentoId      Int
+  medicamento        Medicamento     @relation(fields: [medicamentoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cantidad           Int
+  precioCompra       Float
+  fechaVencimiento   DateTime
+}
+
+model Medicamento {
+  id            Int             @id @default(autoincrement())
+  nombre        String          @unique
+  categoria     String          @default("Medicamento")
+  precioVenta   Float
+  stockMinimo   Int             @default(5)
+  lotes         Lote[]
+  detalles      DetalleVenta[]
+  pedidos       DetallePedido[]
+}
+
+model Lote {
+  id                  Int                    @id @default(autoincrement())
+  codigo              String                 @unique
+  medicamentoId       Int
+  medicamento         Medicamento             @relation(fields: [medicamentoId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  cantidadDisponible  Int                    @default(0)
+  precioCompra        Float
+  fechaVencimiento    DateTime
+  detallesVenta       DetalleVenta[]
+  movimientos         MovimientoInventario[]
+}
+
+model MovimientoInventario {
+  id        Int       @id @default(autoincrement())
+  loteId    Int
+  lote      Lote      @relation(fields: [loteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tipo      String
+  referencia String?
+  cantidad  Int
+  fecha     DateTime  @default(now())
+  usuarioId Int
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}

@@ -10,4 +10,3 @@ coverage/
 android/.gradle/
 android/app/build/
 ios/Pods/
-farmacore-api/

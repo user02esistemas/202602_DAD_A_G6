@@ -180,6 +180,105 @@ body {
   white-space: nowrap;
 }
 
+.product-search-results {
+  display: grid;
+  max-height: 18rem;
+  margin-top: .5rem;
+  overflow-y: auto;
+  border: 1px solid #d1d5db;
+  border-radius: .45rem;
+  background: #fff;
+}
+
+.product-search-result {
+  display: grid;
+  gap: .15rem;
+  width: 100%;
+  padding: .65rem .75rem;
+  border: 0;
+  border-bottom: 1px solid #e5e7eb;
+  background: #fff;
+  color: #1f2937;
+  text-align: left;
+}
+
+.product-search-result:last-child {
+  border-bottom: 0;
+}
+
+.product-search-result:hover,
+.product-search-result:focus-visible {
+  background: #f0fdf4;
+}
+
+.product-search-result:focus-visible {
+  outline: 2px solid #059669;
+  outline-offset: -2px;
+}
+
+.product-search-result.is-selected {
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.product-search-result-name {
+  font-weight: 600;
+}
+
+.product-search-result-meta {
+  color: #4b5563;
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.product-search-empty {
+  padding: .75rem;
+  color: #4b5563;
+  font-size: .9rem;
+}
+
+.selected-client {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: .75rem;
+  border: 1px solid #d1d5db;
+  border-radius: .45rem;
+  background: #fff;
+}
+
+.selected-client > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sales-promotions {
+  display: grid;
+  gap: .5rem;
+  padding: .9rem;
+  border: 1px solid #d1d5db;
+  border-radius: .6rem;
+  background: #fff;
+}
+
+.sales-promotion {
+  padding: .7rem;
+  border: 1px solid #bbf7d0;
+  border-radius: .45rem;
+  background: #f0fdf4;
+  color: #14532d;
+}
+
+.sales-promotion-status {
+  font-size: .875rem;
+}
+
+.sale-receipt-discounts {
+  margin-bottom: 1rem;
+  text-align: right;
+}
+
 @media (max-width: 767.98px) {
   .report-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -202,5 +301,31 @@ body {
 
   .report-bar-row {
     grid-template-columns: minmax(90px, 1fr) minmax(35px, 1fr) 2rem;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .sale-receipt,
+  .sale-receipt * {
+    visibility: visible !important;
+  }
+
+  .sale-receipt {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: block !important;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+    color: #000;
+    background: #fff;
+  }
+
+  .sale-receipt-actions {
+    display: none !important;
   }
 }

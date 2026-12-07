@@ -1,29 +1,73 @@
-import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchWithAuth } from "../api";
+const currency = new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN" });
+function ageOnDate(dateOfBirth, at = new Date()) {
+    if (!dateOfBirth)
+        return null;
+    const [birthYear, birthMonth, birthDay] = dateOfBirth.slice(0, 10).split("-").map(Number);
+    if (!birthYear || !birthMonth || !birthDay)
+        return null;
+    const dateParts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Lima",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric"
+    }).formatToParts(at);
+    const part = (type) => Number(dateParts.find((item) => item.type === type)?.value);
+    let age = part("year") - birthYear;
+    if (part("month") < birthMonth
+        || (part("month") === birthMonth && part("day") < birthDay))
+        age -= 1;
+    return age;
+}
+function currentDateInPeru() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Lima",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).formatToParts(new Date());
+    const part = (type) => parts.find((item) => item.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`;
+}
 export const VentasPage = () => {
     const [ventas, setVentas] = useState([]);
-    const [lots, setLots] = useState([]);
+    const [medicines, setMedicines] = useState([]);
+    const [hasMoreMedicines, setHasMoreMedicines] = useState(false);
+    const [catalogReload, setCatalogReload] = useState(0);
     const [clients, setClients] = useState([]);
+    const [hasMoreClients, setHasMoreClients] = useState(false);
+    const [promotionRules, setPromotionRules] = useState(null);
     const [medicamentoId, setMedicamentoId] = useState("");
+    const [productSearch, setProductSearch] = useState("");
     const [cantidad, setCantidad] = useState("1");
     const [metodoPago, setMetodoPago] = useState("EFECTIVO");
-    const [clienteId, setClienteId] = useState("");
+    const [tipoComprobante, setTipoComprobante] = useState("BOLETA");
+    const [selectedClient, setSelectedClient] = useState(null);
+    const [clientSearch, setClientSearch] = useState("");
     const [clientName, setClientName] = useState("");
     const [clientDocument, setClientDocument] = useState("");
+    const [clientPhone, setClientPhone] = useState("");
+    const [clientEmail, setClientEmail] = useState("");
+    const [clientBirthDate, setClientBirthDate] = useState("");
+    const [editingClientId, setEditingClientId] = useState(null);
+    const [cart, setCart] = useState([]);
+    const [receipt, setReceipt] = useState(null);
+    const [printRequested, setPrintRequested] = useState(false);
     const [error, setError] = useState(null);
     const [message, setMessage] = useState(null);
     const [loading, setLoading] = useState(false);
+    const [retryingSaleId, setRetryingSaleId] = useState(null);
+    const saleRequestRef = useRef(null);
     const refresh = useCallback(async () => {
         try {
-            const [salesData, inventoryData, clientsData] = await Promise.all([
+            const [salesData, promotionData] = await Promise.all([
                 fetchWithAuth("/ventas"),
-                fetchWithAuth("/inventario"),
-                fetchWithAuth("/clientes")
+                fetchWithAuth("/ventas/promociones")
             ]);
             setVentas(salesData);
-            setLots(inventoryData);
-            setClients(clientsData);
+            setPromotionRules(promotionData);
         }
         catch (requestError) {
             setError(requestError.message);
@@ -32,35 +76,169 @@ export const VentasPage = () => {
     useEffect(() => {
         void refresh();
     }, [refresh]);
-    const medicines = useMemo(() => {
-        const now = Date.now();
-        const available = new Map();
-        for (const lot of lots) {
-            if (new Date(lot.vencimiento).getTime() <= now || lot.cantidad <= 0)
-                continue;
-            const item = available.get(lot.medicamentoId) ?? {
-                id: lot.medicamentoId, name: lot.medicamento, stock: 0, price: lot.precioVenta
+    useEffect(() => {
+        const query = clientSearch.trim();
+        const controller = new AbortController();
+        const timeout = window.setTimeout(async () => {
+            try {
+                const endpoint = query ? `/clientes/buscar?q=${encodeURIComponent(query)}` : "/clientes/buscar";
+                const response = await fetchWithAuth(endpoint, { signal: controller.signal });
+                if (!controller.signal.aborted) {
+                    setClients(response.results);
+                    setHasMoreClients(response.hasMore);
+                }
+            }
+            catch (requestError) {
+                if (!controller.signal.aborted)
+                    setError(requestError.message);
+            }
+        }, query ? 250 : 0);
+        return () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [clientSearch]);
+    useEffect(() => {
+        const query = productSearch.trim();
+        const controller = new AbortController();
+        const timeout = window.setTimeout(async () => {
+            try {
+                const endpoint = query ? `/inventario/buscar?q=${encodeURIComponent(query)}` : "/inventario/buscar";
+                const response = await fetchWithAuth(endpoint, { signal: controller.signal });
+                if (!controller.signal.aborted) {
+                    setMedicines(response.results);
+                    setHasMoreMedicines(response.hasMore);
+                }
+            }
+            catch (requestError) {
+                if (!controller.signal.aborted)
+                    setError(requestError.message);
+            }
+        }, query ? 250 : 0);
+        return () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [catalogReload, productSearch]);
+    useEffect(() => {
+        if (!printRequested || !receipt)
+            return;
+        window.print();
+        setPrintRequested(false);
+    }, [printRequested, receipt]);
+    const medicineById = useMemo(() => new Map([
+        ...cart.map((item) => [item.medicamentoId, item.medicine]),
+        ...medicines.map((item) => [item.id, item])
+    ]), [cart, medicines]);
+    const activePromotion = promotionRules?.activePromotions.find((promotion) => promotion.active);
+    const selectedClientAge = ageOnDate(selectedClient?.fechaNacimiento);
+    const hasInvoiceRuc = /^\d{11}$/.test(selectedClient?.documento?.trim() ?? "");
+    const cartSubtotalCents = cart.reduce((total, item) => {
+        const medicine = medicineById.get(item.medicamentoId);
+        return total + Math.round((medicine?.price ?? 0) * 100) * item.cantidad;
+    }, 0);
+    const eligiblePromotionSubtotalCents = cart.reduce((total, item) => {
+        const medicine = medicineById.get(item.medicamentoId);
+        return total + (item.medicamentoId === activePromotion?.productId
+            ? 0
+            : Math.round((medicine?.price ?? 0) * 100) * item.cantidad);
+    }, 0);
+    const promotionProductInCart = activePromotion
+        ? cart.find((item) => item.medicamentoId === activePromotion.productId)
+        : undefined;
+    const promotionDiscountCents = activePromotion
+        && promotionProductInCart
+        && eligiblePromotionSubtotalCents >= Math.round(activePromotion.minimumOtherProductsSubtotal * 100)
+        ? Math.round((medicineById.get(activePromotion.productId)?.price ?? 0) * 100
+            * activePromotion.discountPercentage / 100)
+        : 0;
+    const seniorDiscountCents = promotionRules
+        && selectedClientAge !== null
+        && selectedClientAge >= promotionRules.seniorMinimumAge
+        ? Math.round((cartSubtotalCents - promotionDiscountCents) * promotionRules.seniorDiscountPercentage / 100)
+        : 0;
+    const discountTotalCents = promotionDiscountCents + seniorDiscountCents;
+    const cartTotal = (cartSubtotalCents - discountTotalCents) / 100;
+    const receiptItems = useMemo(() => {
+        if (!receipt)
+            return [];
+        const items = new Map();
+        for (const detail of receipt.detalles) {
+            const current = items.get(detail.medicamentoId) ?? {
+                name: detail.medicamento.nombre,
+                cantidad: 0,
+                subtotal: 0
             };
-            item.stock += lot.cantidad;
-            available.set(lot.medicamentoId, item);
+            current.cantidad += detail.cantidad;
+            current.subtotal += detail.subtotal;
+            items.set(detail.medicamentoId, current);
         }
-        return [...available.values()];
-    }, [lots]);
+        return [...items.values()];
+    }, [receipt]);
+    const addToCart = () => {
+        const id = Number(medicamentoId);
+        const quantity = Number(cantidad);
+        const medicine = medicineById.get(id);
+        if (!medicine || !Number.isInteger(quantity) || quantity <= 0)
+            return;
+        const currentQuantity = cart.find((item) => item.medicamentoId === id)?.cantidad ?? 0;
+        if (currentQuantity + quantity > medicine.stock) {
+            setError(`Stock insuficiente para ${medicine.name}. Disponible: ${medicine.stock}.`);
+            return;
+        }
+        setError(null);
+        setCart((current) => {
+            const existing = current.find((item) => item.medicamentoId === id);
+            if (existing) {
+                return current.map((item) => item.medicamentoId === id
+                    ? { ...item, cantidad: item.cantidad + quantity, medicine }
+                    : item);
+            }
+            return [...current, { medicamentoId: id, cantidad: quantity, medicine }];
+        });
+        setMedicamentoId("");
+        setCantidad("1");
+    };
+    const updateCartQuantity = (id, quantity) => {
+        const medicine = medicineById.get(id);
+        if (!medicine || quantity <= 0 || quantity > medicine.stock)
+            return;
+        setCart((current) => current.map((item) => item.medicamentoId === id
+            ? { ...item, cantidad: quantity, medicine }
+            : item));
+    };
+    const removeFromCart = (id) => {
+        setCart((current) => current.filter((item) => item.medicamentoId !== id));
+    };
     const createSale = async (event) => {
         event.preventDefault();
         setLoading(true);
         setError(null);
         setMessage(null);
         try {
+            const payload = {
+                metodoPago,
+                tipoComprobante,
+                ...(selectedClient ? { clienteId: selectedClient.id } : {}),
+                items: cart.map(({ medicamentoId, cantidad }) => ({ medicamentoId, cantidad }))
+            };
+            const fingerprint = JSON.stringify(payload);
+            if (saleRequestRef.current?.fingerprint !== fingerprint) {
+                saleRequestRef.current = { fingerprint, key: window.crypto.randomUUID() };
+            }
             const result = await fetchWithAuth("/ventas", {
                 method: "POST",
-                body: JSON.stringify({
-                    metodoPago,
-                    ...(clienteId ? { clienteId: Number(clienteId) } : {}),
-                    items: [{ medicamentoId: Number(medicamentoId), cantidad: Number(cantidad) }]
-                })
+                headers: { "Idempotency-Key": saleRequestRef.current.key },
+                body: JSON.stringify(payload)
             });
-            setMessage(`Venta ${result.codigo} registrada por S/ ${Number(result.total).toFixed(2)}.`);
+            saleRequestRef.current = null;
+            setReceipt(result);
+            setMessage(result.avisoEmisionPendiente
+                ? `${result.tipoComprobante} ${result.numero} registrada por ${currency.format(result.total)}. Emisión local pendiente: ${result.avisoEmisionPendiente}`
+                : `${result.tipoComprobante} ${result.numero} registrada por ${currency.format(result.total)}.`);
+            setCart([]);
+            setClientSearch("");
+            setCatalogReload((current) => current + 1);
             await refresh();
         }
         catch (requestError) {
@@ -75,15 +253,30 @@ export const VentasPage = () => {
         setError(null);
         setMessage(null);
         try {
-            const client = await fetchWithAuth("/clientes", {
-                method: "POST",
-                body: JSON.stringify({ nombre: clientName, documento: clientDocument })
+            const client = await fetchWithAuth(editingClientId ? `/clientes/${editingClientId}` : "/clientes", {
+                method: editingClientId ? "PATCH" : "POST",
+                body: JSON.stringify({
+                    nombre: clientName.trim(),
+                    documento: clientDocument.trim(),
+                    telefono: clientPhone.trim() || null,
+                    email: clientEmail.trim() || null,
+                    fechaNacimiento: clientBirthDate || null
+                })
             });
-            setClients((current) => [...current, client]);
-            setClienteId(String(client.id));
+            setSelectedClient(client);
+            setClients((current) => editingClientId
+                ? current.map((item) => item.id === client.id ? client : item)
+                : [client, ...current].slice(0, 20));
+            setEditingClientId(null);
+            setClientSearch("");
             setClientName("");
             setClientDocument("");
-            setMessage(`Cliente ${client.nombre} registrado.`);
+            setClientPhone("");
+            setClientEmail("");
+            setClientBirthDate("");
+            setMessage(editingClientId
+                ? `Datos de ${client.nombre} actualizados.`
+                : `Cliente ${client.nombre} registrado.`);
         }
         catch (requestError) {
             setError(requestError.message);
@@ -92,5 +285,78 @@ export const VentasPage = () => {
             setLoading(false);
         }
     };
-    return (_jsxs("div", { className: "container mt-5", children: [_jsx("h2", { children: "Ventas" }), error && _jsx("div", { className: "alert alert-danger", role: "alert", children: error }), message && _jsx("div", { className: "alert alert-success", role: "status", children: message }), _jsxs("section", { className: "card card-body gap-3 mb-4", children: [_jsx("h3", { className: "h5", children: "Registrar cliente" }), _jsxs("div", { className: "row g-3", children: [_jsxs("div", { className: "col-md-6", children: [_jsx("label", { htmlFor: "client-name", className: "form-label", children: "Nombre" }), _jsx("input", { id: "client-name", className: "form-control", value: clientName, onChange: (event) => setClientName(event.target.value) })] }), _jsxs("div", { className: "col-md-6", children: [_jsx("label", { htmlFor: "client-document", className: "form-label", children: "Documento" }), _jsx("input", { id: "client-document", className: "form-control", value: clientDocument, onChange: (event) => setClientDocument(event.target.value) })] })] }), _jsx("button", { className: "btn btn-outline-primary align-self-start", type: "button", disabled: loading || clientName.trim().length < 2 || !clientDocument.trim(), onClick: () => void registerClient(), children: "Registrar cliente" })] }), _jsxs("form", { className: "card card-body gap-3 mb-4", onSubmit: (event) => void createSale(event), children: [_jsx("h3", { className: "h5", children: "Registrar venta" }), _jsx("label", { htmlFor: "client", className: "form-label", children: "Cliente (opcional)" }), _jsxs("select", { id: "client", className: "form-select", value: clienteId, onChange: (event) => setClienteId(event.target.value), children: [_jsx("option", { value: "", children: "Venta sin cliente" }), clients.map((client) => (_jsxs("option", { value: client.id, children: [client.nombre, " \u2014 ", client.documento] }, client.id)))] }), _jsx("label", { htmlFor: "medicine", className: "form-label", children: "Medicamento" }), _jsxs("select", { id: "medicine", className: "form-select", value: medicamentoId, onChange: (event) => setMedicamentoId(event.target.value), required: true, children: [_jsx("option", { value: "", children: "Selecciona un medicamento" }), medicines.map((item) => (_jsxs("option", { value: item.id, children: [item.name, " \u2014 stock ", item.stock, " \u2014 S/ ", item.price.toFixed(2)] }, item.id)))] }), _jsx("label", { htmlFor: "quantity", className: "form-label", children: "Cantidad" }), _jsx("input", { id: "quantity", className: "form-control", type: "number", min: "1", step: "1", value: cantidad, onChange: (event) => setCantidad(event.target.value), required: true }), _jsx("label", { htmlFor: "payment", className: "form-label", children: "M\u00E9todo de pago" }), _jsxs("select", { id: "payment", className: "form-select", value: metodoPago, onChange: (event) => setMetodoPago(event.target.value), children: [_jsx("option", { value: "EFECTIVO", children: "Efectivo" }), _jsx("option", { value: "TARJETA", children: "Tarjeta" }), _jsx("option", { value: "TRANSFERENCIA", children: "Transferencia" })] }), _jsx("button", { className: "btn btn-primary align-self-start", type: "submit", disabled: loading || medicines.length === 0, children: loading ? "Registrando..." : "Confirmar venta" })] }), _jsx("h3", { className: "h5", children: "Historial de ventas" }), _jsx("ul", { className: "list-group", children: ventas.map((sale) => (_jsxs("li", { className: "list-group-item", children: ["Venta #", sale.id, " \u2014 S/ ", sale.total.toFixed(2), " \u2014 ", sale.metodoPago, " \u2014 ", new Date(sale.createdAt).toLocaleString()] }, sale.id))) })] }));
+    const selectReceipt = (sale, print = false) => {
+        setReceipt(sale);
+        setPrintRequested(print);
+    };
+    const retryDocumentEmission = async (saleId) => {
+        setRetryingSaleId(saleId);
+        setError(null);
+        try {
+            const sale = await fetchWithAuth(`/ventas/${saleId}/comprobante/reintentar`, { method: "POST" });
+            setReceipt((current) => current?.id === saleId ? sale : current);
+            setVentas((current) => current.map((item) => item.id === saleId ? sale : item));
+            setMessage(`La emisión local de ${sale.comprobante?.numero ?? `V-${saleId}`} terminó: ${sale.comprobante?.estadoEmision}.`);
+        }
+        catch (requestError) {
+            setError(requestError.message);
+        }
+        finally {
+            setRetryingSaleId(null);
+        }
+    };
+    return (_jsxs("main", { className: "container mt-5 sales-page", children: [_jsx("h2", { children: "Ventas" }), error && _jsx("div", { className: "alert alert-danger", role: "alert", children: error }), message && _jsx("div", { className: "alert alert-success", role: "status", children: message }), _jsxs("section", { className: "card card-body gap-3 mb-4", children: [_jsx("h3", { className: "h5", children: editingClientId ? "Actualizar cliente" : "Registrar cliente" }), _jsxs("div", { className: "row g-3", children: [_jsxs("div", { className: "col-md-4", children: [_jsx("label", { htmlFor: "client-name", className: "form-label", children: "Nombre o raz\u00F3n social" }), _jsx("input", { id: "client-name", className: "form-control", autoComplete: "name", value: clientName, onChange: (event) => setClientName(event.target.value) })] }), _jsxs("div", { className: "col-md-4", children: [_jsx("label", { htmlFor: "client-document", className: "form-label", children: "Documento o RUC" }), _jsx("input", { id: "client-document", className: "form-control", inputMode: "numeric", value: clientDocument, onChange: (event) => setClientDocument(event.target.value) })] }), _jsxs("div", { className: "col-md-4", children: [_jsx("label", { htmlFor: "client-phone", className: "form-label", children: "Tel\u00E9fono (opcional)" }), _jsx("input", { id: "client-phone", className: "form-control", type: "tel", autoComplete: "tel", value: clientPhone, onChange: (event) => setClientPhone(event.target.value) })] }), _jsxs("div", { className: "col-md-6", children: [_jsx("label", { htmlFor: "client-email", className: "form-label", children: "Correo (opcional)" }), _jsx("input", { id: "client-email", className: "form-control", type: "email", autoComplete: "email", value: clientEmail, onChange: (event) => setClientEmail(event.target.value) })] }), _jsxs("div", { className: "col-md-6", children: [_jsx("label", { htmlFor: "client-birth-date", className: "form-label", children: "Fecha de nacimiento (opcional)" }), _jsx("input", { id: "client-birth-date", className: "form-control", type: "date", max: currentDateInPeru(), value: clientBirthDate, onChange: (event) => setClientBirthDate(event.target.value) })] })] }), _jsx("p", { className: "form-text mb-0", children: "La fecha de nacimiento se usa para comprobar el descuento de adulto mayor; no es necesaria para registrar una venta." }), _jsx("button", { className: "btn btn-outline-primary align-self-start", type: "button", disabled: loading || clientName.trim().length < 2 || !clientDocument.trim() || (Boolean(clientEmail.trim()) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail.trim())), onClick: () => void registerClient(), children: editingClientId ? "Guardar cambios" : "Registrar cliente" }), editingClientId !== null && (_jsx("button", { className: "btn btn-link align-self-start p-0", type: "button", onClick: () => {
+                            setEditingClientId(null);
+                            setClientName("");
+                            setClientDocument("");
+                            setClientPhone("");
+                            setClientEmail("");
+                            setClientBirthDate("");
+                        }, children: "Cancelar edici\u00F3n" }))] }), _jsxs("form", { className: "card card-body gap-3 mb-4", onSubmit: (event) => void createSale(event), children: [_jsx("h3", { className: "h5", children: "Registrar venta" }), _jsxs("div", { className: "row g-3", children: [_jsxs("div", { className: "col-md-6", children: [_jsx("label", { htmlFor: "document-type", className: "form-label", children: "Comprobante" }), _jsxs("select", { id: "document-type", className: "form-select", value: tipoComprobante, onChange: (event) => setTipoComprobante(event.target.value), children: [_jsx("option", { value: "BOLETA", children: "Boleta (predeterminada)" }), _jsx("option", { value: "FACTURA", children: "Factura" })] })] }), _jsxs("div", { className: "col-md-6", children: [_jsxs("label", { htmlFor: "client-search", className: "form-label", children: ["Buscar cliente ", tipoComprobante === "FACTURA" ? "(requerido para factura)" : "(opcional)"] }), selectedClient ? (_jsxs("div", { className: "selected-client", children: [_jsxs("div", { children: [_jsx("strong", { children: selectedClient.nombre }), _jsx("div", { className: "small text-body-secondary", children: [selectedClient.documento, selectedClient.telefono, selectedClient.email].filter(Boolean).join(" · ") || "Sin documento ni contacto registrado" }), selectedClientAge !== null && (_jsx("div", { className: "small", children: promotionRules && selectedClientAge >= promotionRules.seniorMinimumAge
+                                                            ? `Descuento de adulto mayor disponible: ${promotionRules.seniorDiscountPercentage}%.`
+                                                            : `Edad registrada: ${selectedClientAge} años.` })), !selectedClient.fechaNacimiento && (_jsx("div", { className: "small text-body-secondary", children: "Sin fecha de nacimiento; no se puede validar el descuento de adulto mayor." }))] }), _jsx("button", { type: "button", className: "btn btn-sm btn-outline-secondary", onClick: () => {
+                                                    setSelectedClient(null);
+                                                    setClientSearch("");
+                                                }, children: "Cambiar" }), _jsx("button", { type: "button", className: "btn btn-sm btn-outline-primary", onClick: () => {
+                                                    setEditingClientId(selectedClient.id);
+                                                    setClientName(selectedClient.nombre);
+                                                    setClientDocument(selectedClient.documento ?? "");
+                                                    setClientPhone(selectedClient.telefono ?? "");
+                                                    setClientEmail(selectedClient.email ?? "");
+                                                    setClientBirthDate(selectedClient.fechaNacimiento?.slice(0, 10) ?? "");
+                                                }, children: "Editar datos" })] })) : (_jsxs(_Fragment, { children: [_jsx("input", { id: "client-search", className: "form-control", type: "search", autoComplete: "off", maxLength: 100, placeholder: "Nombre, documento, tel\u00E9fono o correo", value: clientSearch, onChange: (event) => setClientSearch(event.target.value), "aria-describedby": "client-search-help" }), _jsx("div", { id: "client-search-help", className: "form-text", children: clientSearch.trim()
+                                                    ? `${clients.length}${hasMoreClients ? "+" : ""} resultado(s)${hasMoreClients ? " · afina la búsqueda para ver más" : ""}.`
+                                                    : hasMoreClients
+                                                        ? "Venta sin cliente · muestra los primeros 20; escribe para buscar."
+                                                        : `Venta sin cliente · ${clients.length} clientes registrados.` }), (clientSearch.trim() || clients.length > 0 || hasMoreClients) && (_jsxs("div", { className: "product-search-results", "aria-label": "Resultados de clientes", children: [clients.map((client) => (_jsxs("button", { className: "product-search-result", type: "button", onClick: () => {
+                                                            setSelectedClient(client);
+                                                            setClientSearch("");
+                                                        }, children: [_jsx("span", { className: "product-search-result-name", children: client.nombre }), _jsx("span", { className: "product-search-result-meta", children: [client.documento, client.telefono, client.email].filter(Boolean).join(" · ") || "Sin documento ni contacto" })] }, client.id))), clientSearch.trim() && clients.length === 0 && (_jsx("p", { className: "product-search-empty mb-0", role: "status", children: "No hay clientes que coincidan con esa b\u00FAsqueda." }))] }))] }))] })] }), tipoComprobante === "FACTURA" && (_jsx("div", { className: hasInvoiceRuc ? "form-text" : "alert alert-warning mb-0", role: hasInvoiceRuc ? undefined : "status", children: hasInvoiceRuc
+                            ? "Cliente con RUC registrado."
+                            : "Para la factura, selecciona un cliente registrado con RUC de 11 dígitos." })), _jsxs("div", { className: "row g-3", children: [_jsxs("div", { className: "col-md-8", children: [_jsx("label", { htmlFor: "product-search", className: "form-label", children: "Buscar producto" }), _jsx("input", { id: "product-search", className: "form-control", type: "search", autoComplete: "off", maxLength: 100, placeholder: "Nombre, c\u00F3digo de lote, categor\u00EDa o ID", value: productSearch, onChange: (event) => {
+                                            setProductSearch(event.target.value);
+                                            setMedicamentoId("");
+                                        }, "aria-describedby": "product-search-help" }), _jsx("div", { id: "product-search-help", className: "form-text", children: productSearch.trim()
+                                            ? `${medicines.length}${hasMoreMedicines ? "+" : ""} resultado(s)${hasMoreMedicines ? " · afina la búsqueda para ver más" : ""}.`
+                                            : hasMoreMedicines
+                                                ? "Mostrando los primeros 20 productos; escribe para buscar en el catálogo."
+                                                : `Catálogo disponible: ${medicines.length} productos.` }), _jsxs("div", { className: "product-search-results", "aria-label": "Resultados de productos", children: [medicines.map((item) => {
+                                                const inCart = cart.find((cartItem) => cartItem.medicamentoId === item.id)?.cantidad;
+                                                return (_jsxs("button", { className: `product-search-result${String(item.id) === medicamentoId ? " is-selected" : ""}`, type: "button", "aria-pressed": String(item.id) === medicamentoId, onClick: () => setMedicamentoId(String(item.id)), children: [_jsx("span", { className: "product-search-result-name", children: item.name }), _jsxs("span", { className: "product-search-result-meta", children: [item.codes.length > 0 ? `Lote: ${item.codes.join(", ")}` : `ID: ${item.id}`, " · ", item.category, " · ", "Stock ", item.stock, " · ", currency.format(item.price), inCart !== undefined && ` · En carrito: ${inCart}`] })] }, item.id));
+                                            }), medicines.length === 0 && (_jsx("p", { className: "product-search-empty mb-0", role: "status", children: productSearch.trim()
+                                                    ? "No encontramos productos con esa búsqueda. Prueba con otro nombre, lote, categoría o ID."
+                                                    : "No hay productos disponibles para la venta." }))] })] }), _jsxs("div", { className: "col-md-4", children: [_jsx("label", { htmlFor: "quantity", className: "form-label", children: "Cantidad" }), _jsx("input", { id: "quantity", className: "form-control", type: "number", min: "1", step: "1", value: cantidad, onChange: (event) => setCantidad(event.target.value) }), medicamentoId && medicineById.get(Number(medicamentoId)) && (_jsxs("p", { className: "form-text mb-2", children: ["Seleccionado: ", medicineById.get(Number(medicamentoId))?.name] })), _jsx("button", { className: "btn btn-outline-primary w-100", type: "button", disabled: !medicamentoId, onClick: addToCart, children: "Agregar producto" })] })] }), _jsxs("section", { className: "sales-promotions", "aria-labelledby": "active-promotions-title", children: [_jsx("h4", { id: "active-promotions-title", className: "h6 mb-2", children: "Promociones activas" }), !promotionRules ? (_jsx("p", { className: "text-body-secondary mb-0", role: "status", children: "Cargando promociones\u2026" })) : activePromotion ? (_jsxs("div", { className: "sales-promotion", children: [_jsx("strong", { children: activePromotion.name }), _jsx("p", { className: "mb-1", children: activePromotion.description }), promotionDiscountCents > 0 ? (_jsxs("span", { className: "sales-promotion-status", children: ["Aplicada: ahorras ", currency.format(promotionDiscountCents / 100), " en el carrito."] })) : (_jsxs("span", { className: "sales-promotion-status", children: [!activePromotion.productAvailable
+                                                ? `${activePromotion.productName} no tiene stock disponible en este momento.`
+                                                : activePromotion.productId === null
+                                                    ? `Producto promocional no disponible: ${activePromotion.productName}.`
+                                                    : `Compra ${currency.format(activePromotion.minimumOtherProductsSubtotal)} en otros productos y agrega ${activePromotion.productName}.`, activePromotion.productAvailable
+                                                && eligiblePromotionSubtotalCents > 0
+                                                && eligiblePromotionSubtotalCents < activePromotion.minimumOtherProductsSubtotal * 100
+                                                ? ` Te faltan ${currency.format((activePromotion.minimumOtherProductsSubtotal * 100 - eligiblePromotionSubtotalCents) / 100)}.`
+                                                : ""] }))] })) : (_jsx("p", { className: "text-body-secondary mb-0", children: "No hay promociones activas configuradas." })), promotionRules && selectedClientAge !== null && selectedClientAge >= promotionRules.seniorMinimumAge && (_jsxs("div", { className: "sales-promotion mt-2", children: [_jsx("strong", { children: seniorDiscountCents > 0 ? "Descuento adulto mayor aplicado" : "Beneficio de adulto mayor disponible" }), _jsxs("p", { className: "mb-0", children: [promotionRules.seniorDiscountPercentage, "% sobre el total despu\u00E9s de las promociones de productos.", seniorDiscountCents > 0 ? ` Ahorras ${currency.format(seniorDiscountCents / 100)}.` : ""] })] }))] }), _jsx("div", { className: "table-responsive", children: _jsxs("table", { className: "table align-middle", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Producto" }), _jsx("th", { children: "Precio" }), _jsx("th", { children: "Cantidad" }), _jsx("th", { children: "Subtotal" }), _jsx("th", { children: _jsx("span", { className: "visually-hidden", children: "Acciones" }) })] }) }), _jsx("tbody", { children: cart.length === 0 ? (_jsx("tr", { children: _jsx("td", { colSpan: 5, className: "text-center text-body-secondary", children: "Agrega uno o m\u00E1s productos a la venta." }) })) : cart.map((item) => {
+                                        const medicine = medicineById.get(item.medicamentoId);
+                                        if (!medicine)
+                                            return null;
+                                        return (_jsxs("tr", { children: [_jsxs("td", { children: [medicine.name, _jsxs("div", { className: "small text-body-secondary", children: ["Disponible: ", medicine.stock] })] }), _jsx("td", { children: currency.format(medicine.price) }), _jsx("td", { children: _jsxs("div", { className: "d-flex align-items-center gap-2", children: [_jsx("button", { className: "btn btn-sm btn-outline-secondary", type: "button", "aria-label": `Quitar una unidad de ${medicine.name}`, disabled: item.cantidad <= 1, onClick: () => updateCartQuantity(item.medicamentoId, item.cantidad - 1), children: "\u2212" }), _jsx("span", { children: item.cantidad }), _jsx("button", { className: "btn btn-sm btn-outline-secondary", type: "button", "aria-label": `Agregar una unidad de ${medicine.name}`, disabled: item.cantidad >= medicine.stock, onClick: () => updateCartQuantity(item.medicamentoId, item.cantidad + 1), children: "+" })] }) }), _jsx("td", { children: currency.format(medicine.price * item.cantidad) }), _jsx("td", { children: _jsx("button", { className: "btn btn-sm btn-outline-danger", type: "button", onClick: () => removeFromCart(item.medicamentoId), children: "Quitar" }) })] }, item.medicamentoId));
+                                    }) }), _jsxs("tfoot", { children: [_jsxs("tr", { children: [_jsx("th", { colSpan: 3, className: "text-end", children: "Subtotal" }), _jsx("th", { children: currency.format(cartSubtotalCents / 100) }), _jsx("th", {})] }), promotionDiscountCents > 0 && activePromotion && (_jsxs("tr", { children: [_jsx("td", { colSpan: 3, className: "text-end", children: activePromotion.name }), _jsxs("td", { children: ["\u2212", currency.format(promotionDiscountCents / 100)] }), _jsx("td", {})] })), seniorDiscountCents > 0 && promotionRules && (_jsxs("tr", { children: [_jsxs("td", { colSpan: 3, className: "text-end", children: ["Adulto mayor (", promotionRules.seniorDiscountPercentage, "%)"] }), _jsxs("td", { children: ["\u2212", currency.format(seniorDiscountCents / 100)] }), _jsx("td", {})] })), _jsxs("tr", { children: [_jsx("th", { colSpan: 3, className: "text-end", children: "Total" }), _jsx("th", { children: currency.format(cartTotal) }), _jsx("th", {})] })] })] }) }), _jsxs("div", { className: "row g-3 align-items-end", children: [_jsxs("div", { className: "col-md-6", children: [_jsx("label", { htmlFor: "payment", className: "form-label", children: "M\u00E9todo de pago" }), _jsxs("select", { id: "payment", className: "form-select", value: metodoPago, onChange: (event) => setMetodoPago(event.target.value), children: [_jsx("option", { value: "EFECTIVO", children: "Efectivo" }), _jsx("option", { value: "TARJETA", children: "Tarjeta" }), _jsx("option", { value: "TRANSFERENCIA", children: "Transferencia" })] })] }), _jsx("div", { className: "col-md-6 d-flex justify-content-md-end", children: _jsx("button", { className: "btn btn-primary", type: "submit", disabled: !promotionRules || loading || cart.length === 0 || medicines.length === 0 || (tipoComprobante === "FACTURA" && !hasInvoiceRuc), children: loading ? "Registrando..." : `Confirmar ${tipoComprobante.toLowerCase()}` }) })] })] }), receipt && (_jsxs("section", { className: "card card-body mb-4 sale-receipt", "aria-label": "Comprobante de venta", children: [_jsxs("div", { className: "d-flex flex-wrap justify-content-between align-items-start gap-3", children: [_jsxs("div", { children: [_jsx("p", { className: "mb-1 text-body-secondary", children: receipt.comprobante?.tipo ?? "BOLETA" }), _jsx("h3", { className: "h5", children: receipt.comprobante?.numero ?? `V-${receipt.id}` }), _jsxs("p", { className: "small mb-1", children: ["Estado API local: ", receipt.comprobante?.estadoEmision ?? "PENDIENTE"] }), receipt.comprobante?.codigoVerificacion && (_jsxs("p", { className: "small text-break mb-1", children: ["Verificaci\u00F3n de prueba: ", receipt.comprobante.codigoVerificacion] })), receipt.comprobante?.mensajeEmision && (_jsx("p", { className: "small text-body-secondary mb-1", children: receipt.comprobante.mensajeEmision })), _jsx("p", { className: "mb-1", children: new Date(receipt.createdAt).toLocaleString() }), _jsxs("p", { className: "mb-0", children: ["Cliente: ", receipt.cliente?.nombre ?? "Cliente ocasional"] }), receipt.cliente?.documento && _jsxs("p", { className: "mb-0", children: ["Documento: ", receipt.cliente.documento] })] }), _jsxs("div", { className: "d-flex flex-wrap gap-2 sale-receipt-actions", children: [receipt.comprobante?.estadoEmision !== "SIMULADO_ACEPTADO" && (_jsx("button", { className: "btn btn-outline-warning", type: "button", disabled: retryingSaleId === receipt.id, onClick: () => void retryDocumentEmission(receipt.id), children: retryingSaleId === receipt.id ? "Reintentando..." : "Reintentar emisión local" })), _jsx("button", { className: "btn btn-outline-primary", type: "button", onClick: () => window.print(), children: "Imprimir comprobante" })] })] }), _jsx("div", { className: "table-responsive mt-3", children: _jsxs("table", { className: "table", children: [_jsx("thead", { children: _jsxs("tr", { children: [_jsx("th", { children: "Producto" }), _jsx("th", { children: "Cantidad" }), _jsx("th", { children: "Subtotal" })] }) }), _jsx("tbody", { children: receiptItems.map((item) => (_jsxs("tr", { children: [_jsx("td", { children: item.name }), _jsx("td", { children: item.cantidad }), _jsx("td", { children: currency.format(item.subtotal) })] }, item.name))) }), _jsx("tfoot", { children: _jsxs("tr", { children: [_jsxs("th", { colSpan: 2, className: "text-end", children: ["Total (", receipt.metodoPago, ")"] }), _jsx("th", { children: currency.format(receipt.total) })] }) })] }) }), receipt.subtotalBruto !== null && receipt.subtotalBruto !== undefined && receipt.descuentoTotal !== null && receipt.descuentoTotal > 0 && (_jsxs("div", { className: "sale-receipt-discounts", children: [_jsxs("p", { className: "mb-1", children: ["Subtotal: ", currency.format(receipt.subtotalBruto)] }), _jsxs("p", { className: "mb-1", children: ["Descuentos: \u2212", currency.format(receipt.descuentoTotal)] }), receipt.promocionesAplicadas && (_jsxs("p", { className: "mb-0", children: ["Aplicados: ", receipt.promocionesAplicadas] }))] })), _jsx("p", { className: "small text-body-secondary mb-0", children: "Documento interno de FarmaCore. No es un comprobante electr\u00F3nico autorizado por SUNAT." })] })), _jsxs("section", { children: [_jsx("h3", { className: "h5", children: "Historial de ventas" }), _jsxs("div", { className: "list-group", children: [ventas.map((sale) => (_jsx("article", { className: "list-group-item", children: _jsxs("div", { className: "d-flex flex-wrap justify-content-between align-items-center gap-2", children: [_jsxs("div", { children: [_jsxs("strong", { children: [sale.comprobante?.tipo ?? "Venta", " ", sale.comprobante?.numero ?? `#${sale.id}`] }), _jsxs("div", { children: [currency.format(sale.total), " \u2014 ", sale.metodoPago, " \u2014 ", new Date(sale.createdAt).toLocaleString()] }), sale.comprobante?.estadoEmision !== "SIMULADO_ACEPTADO" && (_jsxs("div", { className: "small text-warning-emphasis", children: ["Documento local pendiente: ", sale.comprobante?.mensajeEmision ?? "sin respuesta del simulador"] })), sale.descuentoTotal !== null && sale.descuentoTotal > 0 && (_jsxs("div", { className: "small text-success", children: ["Descuento: ", currency.format(sale.descuentoTotal), sale.promocionesAplicadas ? ` · ${sale.promocionesAplicadas}` : ""] })), _jsx("div", { className: "small text-body-secondary", children: sale.detalles.map((detail) => `${detail.cantidad} × ${detail.medicamento.nombre}`).join(", ") })] }), _jsxs("div", { className: "d-flex gap-2", children: [sale.comprobante?.estadoEmision !== "SIMULADO_ACEPTADO" && (_jsx("button", { className: "btn btn-sm btn-outline-warning", type: "button", disabled: retryingSaleId === sale.id, onClick: () => void retryDocumentEmission(sale.id), children: retryingSaleId === sale.id ? "Reintentando..." : "Reintentar" })), _jsx("button", { className: "btn btn-sm btn-outline-primary", type: "button", onClick: () => selectReceipt(sale, true), children: "Ver / imprimir" })] })] }) }, sale.id))), ventas.length === 0 && _jsx("div", { className: "list-group-item text-body-secondary", children: "Todav\u00EDa no hay ventas registradas." })] })] })] }));
 };

@@ -1,4 +1,4 @@
-export const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:4010/api";
+export const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:4010/api/v1";
 
 export async function fetchWithAuth(endpoint: string, options: RequestInit = {}) {
   const token = localStorage.getItem("token");

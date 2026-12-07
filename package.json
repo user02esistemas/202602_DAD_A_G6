@@ -8,6 +8,7 @@
     "web-dev": "npm --prefix farmacore-web run dev",
     "mobile-dev": "npm --prefix farmacore-mobile run dev",
     "backend-dev": "npm --prefix farmacore-api run dev",
+    "documents-dev": "npm --prefix farmacore-api run documents-dev",
     "build": "npm run build:api && npm run build:web && npm run build:mobile",
     "build:api": "npm --prefix farmacore-api run build",
     "build:web": "npm --prefix farmacore-web run build",

@@ -42,6 +42,10 @@ $apiCommand += "npm run dev"
 Start-Process pwsh -ArgumentList @("-NoExit", "-Command", $apiCommand)
 Start-Process pwsh -ArgumentList @(
     "-NoExit", "-Command",
+    "Set-Location '$root\farmacore-api'; npm run documents-dev"
+)
+Start-Process pwsh -ArgumentList @(
+    "-NoExit", "-Command",
     "Set-Location '$root\farmacore-web'; npm run dev -- --host 0.0.0.0 --port 5183"
 )
 Start-Process pwsh -ArgumentList @(
@@ -52,6 +56,8 @@ Start-Process pwsh -ArgumentList @(
 Write-Host "Servicios lanzados:" -ForegroundColor Green
 Write-Host " - SQL Server: localhost:1443"
 Write-Host " - API:        http://localhost:4010/api/health"
+Write-Host " - API v1:     http://localhost:4010/api/v1/health"
+Write-Host " - Documentos: http://127.0.0.1:4011/health (solo local)"
 Write-Host " - Web:        http://localhost:5183"
 Write-Host " - Móvil:      http://localhost:5184"
 if (-not $ApplySchema) {

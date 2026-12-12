@@ -1,5 +1,4 @@
-cd /Users/daviddaniel/FarmaCore && python3 -c '
-yaml = """name: Deploy FarmaCore
+name: Deploy FarmaCore
 
 on:
   push:
@@ -19,7 +18,7 @@ jobs:
       - name: Compilar Web
         run: |
           export NVM_DIR="$HOME/.nvm"
-          [ -s "$NVM_DIR/nvm.sh" ] && \\. "$NVM_DIR/nvm.sh"
+          [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
           cd /home/draco/FarmaCore/farmacore-web
           echo "VITE_API_URL=https://servidor.tail39da5c.ts.net/api/v1" > .env
           npm install
@@ -29,7 +28,7 @@ jobs:
       - name: Compilar y reiniciar API
         run: |
           export NVM_DIR="$HOME/.nvm"
-          [ -s "$NVM_DIR/nvm.sh" ] && \\. "$NVM_DIR/nvm.sh"
+          [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
           cd /home/draco/FarmaCore/farmacore-api
           npm install
           npx prisma generate
@@ -37,6 +36,3 @@ jobs:
           npm run build
           pm2 restart farmacore-api
           pm2 restart farmacore-docs
-"""
-open(".github/workflows/deploy.yml", "w").write(yaml)
-' && head -n 3 .github/workflows/deploy.yml

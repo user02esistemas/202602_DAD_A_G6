@@ -10,3 +10,6 @@ coverage/
 android/.gradle/
 android/app/build/
 ios/Pods/
+
+# Local machine-specific startup guide
+/LOCAL_SETUP.md

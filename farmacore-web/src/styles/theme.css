@@ -306,45 +306,54 @@ body {
 
 @media print {
   @page {
-    size: 80mm auto;
-    margin: 0;
+    size: A4 landscape;
+    margin: 12mm;
   }
 
   html,
   body {
+    width: 100% !important;
     height: auto !important;
-    overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
   }
 
-  body * {
-    visibility: hidden !important;
+  nav,
+  header,
+  .sales-page > h2,
+  .sales-page > .alert,
+  .sales-page > section:not(.sale-receipt),
+  .sales-page > form,
+  .sale-receipt-actions {
+    display: none !important;
   }
 
-  .sale-receipt,
-  .sale-receipt * {
-    visibility: visible !important;
+  .sales-page {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   .sale-receipt {
-    position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 76mm !important;
-    max-width: 76mm !important;
-    padding: 4mm !important;
-    margin: 0 !important;
-    font-size: 11px !important;
-    line-height: 1.3 !important;
-    border: 0 !important;
+    position: relative !important;
+    inset: auto !important;
+    display: block !important;
+    width: 160mm !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 8mm !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 6px !important;
     box-shadow: none !important;
     color: #000 !important;
     background: #fff !important;
+    page-break-inside: auto;
   }
 
-  .sale-receipt-actions {
-    display: none !important;
+  .sale-receipt tr,
+  .sale-receipt-discounts {
+    page-break-inside: avoid;
   }
 }

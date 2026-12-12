@@ -139,8 +139,40 @@ vencer, sugerencias de reposición y el Kardex por producto. El reporte acepta r
 de hasta 366 días. La API usa `GET /api/v1/reportes?desde=AAAA-MM-DD&hasta=AAAA-MM-DD&pagina=1`
 y `GET /api/v1/reportes/kardex?medicamentoId=1&desde=AAAA-MM-DD&hasta=AAAA-MM-DD`.
 
-Para preparar la plataforma Android, desde `farmacore-mobile` ejecuta
-`npm run cap:add:android` una vez y luego `npm run cap:sync`.
+## APK Android por Wi-Fi local
+
+El proyecto Android actual se genera desde `farmacore-web` (donde está la carpeta
+`android/`). La URL del APK está en `farmacore-web/.env.production`; ahora apunta a
+`http://192.168.18.23:4010/api/v1`. Si cambia la IP que muestra `ipconfig getifaddr en0`,
+actualiza ese archivo y vuelve a generar la APK.
+
+La API debe estar en ejecución y escuchar en la red local. En `farmacore-api/.env`,
+configura `HOST=0.0.0.0` y agrega `http://localhost,https://localhost` a `CORS_ORIGIN`
+(la configuración local de este equipo ya quedó preparada). Reinicia la API después
+de cambiar el archivo. El teléfono y el Mac deben estar conectados a la misma Wi-Fi;
+permite el puerto `4010` en el firewall de macOS si se solicita. No expongas SQL Server
+ni la API de documentos a la red.
+
+Para generar la APK se requiere Node.js 24 o superior (Capacitor CLI 9.2.0) y Android
+SDK Platform 36 instalado desde Android Studio > SDK Manager. En este equipo Java 21
+está disponible, pero todavía no se encontró el Android SDK; Gradle no puede terminar
+la compilación hasta instalarlo.
+
+Para compilar e instalar una APK de depuración:
+
+```sh
+npm --prefix farmacore-web run android:apk
+```
+
+El archivo resultante estará en
+`farmacore-web/android/app/build/outputs/apk/debug/app-debug.apk`. Puedes copiarlo al
+teléfono e instalarlo; Android podría pedir permiso para instalar aplicaciones desde
+esa fuente. Es una APK de depuración para pruebas. Para distribuirla, configura una
+firma de release y sirve la API mediante HTTPS; `cleartext: true` solo es apropiado
+para una prueba en una red local confiable.
+
+`farmacore-mobile` sigue siendo el cliente Ionic independiente; su Android nativo se
+prepara desde esa carpeta con `npm run cap:add:android` una vez y luego `npm run cap:sync`.
 
 Las pruebas unitarias focalizadas de FEFO, disponibilidad de lotes, cantidades
 duplicadas, redondeo de descuentos y edad se ejecutan con

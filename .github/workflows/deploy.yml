@@ -1,42 +1,42 @@
-cd /Users/daviddaniel/FarmaCore
-mkdir -p .github/workflows
-cat << 'EOF' > .github/workflows/deploy.yml
-name: Deploy FarmaCore
+cd /Users/daviddaniel/FarmaCore && python3 -c '
+yaml = """name: Deploy FarmaCore
 
 on:
-push:
-branches:
-  - main
+  push:
+    branches:
+      - main
 
 jobs:
-deploy:
-runs-on: self-hosted
-steps:
-  - name: Descargar cambios
-    run: |
-      cd /home/draco/FarmaCore
-      git fetch origin main
-      git reset --hard origin/main
+  deploy:
+    runs-on: self-hosted
+    steps:
+      - name: Descargar cambios
+        run: |
+          cd /home/draco/FarmaCore
+          git fetch origin main
+          git reset --hard origin/main
 
-  - name: Compilar Web
-    run: |
-      export NVM_DIR="$HOME/.nvm"
-      [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-      cd /home/draco/FarmaCore/farmacore-web
-      echo "VITE_API_URL=https://servidor.tail39da5c.ts.net/api/v1" > .env
-      npm install
-      npm run build
-      pm2 restart farmacore-web
+      - name: Compilar Web
+        run: |
+          export NVM_DIR="$HOME/.nvm"
+          [ -s "$NVM_DIR/nvm.sh" ] && \\. "$NVM_DIR/nvm.sh"
+          cd /home/draco/FarmaCore/farmacore-web
+          echo "VITE_API_URL=https://servidor.tail39da5c.ts.net/api/v1" > .env
+          npm install
+          npm run build
+          pm2 restart farmacore-web
 
-  - name: Compilar y reiniciar API
-    run: |
-      export NVM_DIR="$HOME/.nvm"
-      [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
-      cd /home/draco/FarmaCore/farmacore-api
-      npm install
-      npx prisma generate
-      npx prisma db push
-      npm run build
-      pm2 restart farmacore-api
-      pm2 restart farmacore-docs
-EOF
+      - name: Compilar y reiniciar API
+        run: |
+          export NVM_DIR="$HOME/.nvm"
+          [ -s "$NVM_DIR/nvm.sh" ] && \\. "$NVM_DIR/nvm.sh"
+          cd /home/draco/FarmaCore/farmacore-api
+          npm install
+          npx prisma generate
+          npx prisma db push
+          npm run build
+          pm2 restart farmacore-api
+          pm2 restart farmacore-docs
+"""
+open(".github/workflows/deploy.yml", "w").write(yaml)
+' && head -n 3 .github/workflows/deploy.yml

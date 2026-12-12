@@ -6,6 +6,26 @@ import { checkRole } from "../../middlewares/checkRole";
 const prisma = new PrismaClient();
 const router = Router();
 
+async function getCajaSummary(cajaId: number, openedAt: Date, closedAt = new Date()) {
+  const sales = await prisma.venta.findMany({
+    where: { cajaId, createdAt: { gte: openedAt, lte: closedAt } },
+    select: {
+      total: true,
+      gananciaReal: true,
+      detalles: { select: { cantidad: true } }
+    }
+  });
+  return {
+    cantidadVentas: sales.length,
+    unidadesVendidas: sales.reduce(
+      (sum, sale) => sum + sale.detalles.reduce((units, detail) => units + detail.cantidad, 0),
+      0
+    ),
+    totalVentas: sales.reduce((sum, sale) => sum + sale.total, 0),
+    gananciaReal: sales.reduce((sum, sale) => sum + sale.gananciaReal, 0)
+  };
+}
+
 // Open Caja
 router.post("/abrir", authJwt, checkRole("Administrador", "Colaborador"), async (req: Request, res: Response) => {
   const { montoApertura } = req.body as { montoApertura?: number };
@@ -22,7 +42,15 @@ router.post("/abrir", authJwt, checkRole("Administrador", "Colaborador"), async 
     });
   }, { isolationLevel: "Serializable" });
   if (!caja) return res.status(409).json({ error: "Caja already opened" });
-  res.status(201).json({ id: caja.id, apertura: caja.apertura, openedAt: caja.openedAt });
+  res.status(201).json({
+    id: caja.id,
+    apertura: caja.apertura,
+    openedAt: caja.openedAt,
+    cantidadVentas: 0,
+    unidadesVendidas: 0,
+    totalVentas: 0,
+    gananciaReal: 0
+  });
 });
 
 // Get status of current user's open Caja
@@ -31,7 +59,7 @@ router.get("/status", authJwt, checkRole("Administrador", "Colaborador"), async 
     where: { userId: req.user.userId, estado: "OPEN" }
   });
   if (!caja) return res.status(404).json({ error: "No open caja" });
-  res.json(caja);
+  res.json({ ...caja, ...(await getCajaSummary(caja.id, caja.openedAt)) });
 });
 
 // Close Caja
@@ -49,13 +77,18 @@ router.post("/:id/cerrar", authJwt, checkRole("Administrador", "Colaborador"), a
   const summary = await prisma.$transaction(async (tx) => {
     const sales = await tx.venta.findMany({
       where: { cajaId: id, createdAt: { gte: caja.openedAt, lte: closedAt } },
-      include: { detalles: true }
+      select: {
+        total: true,
+        gananciaReal: true,
+        detalles: { select: { cantidad: true } }
+      }
     });
     const closed = await tx.caja.update({
       where: { id },
       data: { estado: "CLOSED", closedAt }
     });
     return {
+      cantidadVentas: sales.length,
       unidadesVendidas: sales.reduce(
         (sum, sale) => sum + sale.detalles.reduce((units, detail) => units + detail.cantidad, 0), 0
       ),

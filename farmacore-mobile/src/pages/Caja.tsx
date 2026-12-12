@@ -17,9 +17,14 @@ interface Caja {
   id: number;
   apertura: number;
   openedAt: string;
+  cantidadVentas: number;
+  unidadesVendidas: number;
+  totalVentas: number;
+  gananciaReal: number;
 }
 
 interface CajaSummary {
+  cantidadVentas: number;
   unidadesVendidas: number;
   totalVentas: number;
   gananciaReal: number;
@@ -93,6 +98,9 @@ export default function CajaPage() {
           <>
             <p>Abierta desde {new Date(caja.openedAt).toLocaleString()}</p>
             <p>Monto inicial: S/ {caja.apertura.toFixed(2)}</p>
+            <p>Ventas desde la apertura: S/ {caja.totalVentas.toFixed(2)} ({caja.cantidadVentas})</p>
+            <p>Unidades vendidas: {caja.unidadesVendidas}</p>
+            <p>Ganancia estimada: S/ {caja.gananciaReal.toFixed(2)}</p>
             <IonButton color="primary" onClick={() => void closeCaja()} disabled={loading}>
               {loading ? "Procesando..." : "Cerrar caja"}
             </IonButton>
@@ -119,7 +127,7 @@ export default function CajaPage() {
           <section className="mt-3">
             <h2 className="h5">Resumen de cierre</h2>
             <p>Unidades: {summary.unidadesVendidas}</p>
-            <p>Ventas: S/ {summary.totalVentas.toFixed(2)}</p>
+            <p>Ventas: S/ {summary.totalVentas.toFixed(2)} ({summary.cantidadVentas} comprobantes)</p>
             <p>Ganancia: S/ {summary.gananciaReal.toFixed(2)}</p>
           </section>
         )}

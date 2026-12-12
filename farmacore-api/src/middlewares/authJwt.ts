@@ -13,10 +13,21 @@ export function authJwt(req: Request, res: Response, next: NextFunction) {
     if (typeof payload === "string" || typeof payload.userId !== "number" || typeof payload.rol !== "string") {
       return res.status(401).json({ error: "Invalid token", requestId: req.requestId });
     }
+    const debeCambiarClave = payload.debeCambiarClave === true;
     req.user = {
       userId: payload.userId,
-      rol: payload.rol
+      rol: payload.rol,
+      debeCambiarClave
     };
+    const changingPassword = req.method === "POST" && req.path === "/cambiar-clave";
+    const checkingOwnCaja = req.method === "GET" && req.baseUrl.endsWith("/caja") && req.path === "/status";
+    if (debeCambiarClave && !changingPassword && !checkingOwnCaja) {
+      return res.status(403).json({
+        error: "Debes cambiar tu contraseña antes de continuar.",
+        code: "PASSWORD_CHANGE_REQUIRED",
+        requestId: req.requestId
+      });
+    }
     next();
   } catch {
     res.status(401).json({ error: "Invalid token", requestId: req.requestId });

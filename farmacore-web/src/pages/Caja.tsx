@@ -5,9 +5,14 @@ interface Caja {
   id: number;
   apertura: number;
   openedAt: string;
+  cantidadVentas: number;
+  unidadesVendidas: number;
+  totalVentas: number;
+  gananciaReal: number;
 }
 
 interface CajaSummary {
+  cantidadVentas: number;
   unidadesVendidas: number;
   totalVentas: number;
   gananciaReal: number;
@@ -79,6 +84,9 @@ export const CajaPage: React.FC = () => {
         <section className="card card-body">
           <p>Abierta desde {new Date(caja.openedAt).toLocaleString()}</p>
           <p>Monto de apertura: S/ {caja.apertura.toFixed(2)}</p>
+          <p>Ventas desde la apertura: S/ {caja.totalVentas.toFixed(2)} ({caja.cantidadVentas} comprobantes)</p>
+          <p>Unidades vendidas: {caja.unidadesVendidas}</p>
+          <p>Ganancia estimada: S/ {caja.gananciaReal.toFixed(2)}</p>
           <button className="btn btn-primary align-self-start" onClick={() => void closeCaja()} disabled={loading}>
             {loading ? "Procesando..." : "Cerrar caja"}
           </button>
@@ -103,8 +111,8 @@ export const CajaPage: React.FC = () => {
       )}
       {summary && (
         <section className="alert alert-success mt-3">
-          Caja cerrada. Unidades vendidas: {summary.unidadesVendidas}; ventas: S/ {summary.totalVentas.toFixed(2)};
-          ganancia: S/ {summary.gananciaReal.toFixed(2)}.
+          Caja cerrada. {summary.cantidadVentas} ventas por S/ {summary.totalVentas.toFixed(2)};
+          {summary.unidadesVendidas} unidades vendidas; ganancia: S/ {summary.gananciaReal.toFixed(2)}.
         </section>
       )}
     </div>

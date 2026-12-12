@@ -18,11 +18,13 @@ model Usuario {
   username       String                 @unique
   nombre         String
   passwordHash   String
+  debeCambiarClave Boolean              @default(false)
   rolId          Int
   rol            Rol                    @relation(fields: [rolId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   cajas          Caja[]
   ventas         Venta[]
   movimientos    MovimientoInventario[]
+  pedidos        PedidoProveedor[]
 }
 
 model Caja {
@@ -114,6 +116,8 @@ model PedidoProveedor {
   numero      String?
   proveedorId Int
   proveedor   Proveedor       @relation(fields: [proveedorId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  usuarioId   Int?
+  usuario     Usuario?        @relation(fields: [usuarioId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   estado      String          @default("PENDIENTE")
   createdAt   DateTime        @default(now())
   detalles    DetallePedido[]

@@ -60,11 +60,12 @@ async function main() {
   ]) {
     await prisma.usuario.upsert({
       where: { username: user.username },
-      update: { nombre: user.nombre, passwordHash, rolId: roleIds.get(user.role)! },
+      update: { nombre: user.nombre, passwordHash, debeCambiarClave: false, rolId: roleIds.get(user.role)! },
       create: {
         username: user.username,
         nombre: user.nombre,
         passwordHash,
+        debeCambiarClave: false,
         rolId: roleIds.get(user.role)!
       }
     });

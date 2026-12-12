@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Modal } from "react-bootstrap";
 import { fetchWithAuth } from "../api";
 
 interface Client {
@@ -84,6 +85,14 @@ interface ProductSearchResponse {
   hasMore: boolean;
 }
 
+interface CajaStatus {
+  id: number;
+  apertura: number;
+  openedAt: string;
+  totalVentas: number;
+  cantidadVentas: number;
+}
+
 interface ClientSearchResponse {
   results: Client[];
   hasMore: boolean;
@@ -149,16 +158,24 @@ export const VentasPage: React.FC = () => {
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [retryingSaleId, setRetryingSaleId] = useState<number | null>(null);
+  const [caja, setCaja] = useState<CajaStatus | null>(null);
+  const [showCajaModal, setShowCajaModal] = useState(false);
   const saleRequestRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [salesData, promotionData] = await Promise.all([
+      const [salesData, promotionData, cajaData] = await Promise.all([
         fetchWithAuth("/ventas"),
-        fetchWithAuth("/ventas/promociones")
+        fetchWithAuth("/ventas/promociones"),
+        fetchWithAuth("/caja/status").catch((requestError: Error) => {
+          if (requestError.message.includes("API error: 404")) return null;
+          throw requestError;
+        })
       ]);
       setVentas(salesData);
       setPromotionRules(promotionData);
+      setCaja(cajaData);
+      setShowCajaModal(cajaData === null);
     } catch (requestError) {
       setError((requestError as Error).message);
     }
@@ -331,7 +348,19 @@ export const VentasPage: React.FC = () => {
         ? `${result.tipoComprobante} ${result.numero} registrada por ${currency.format(result.total)}. Emisión local pendiente: ${result.avisoEmisionPendiente}`
         : `${result.tipoComprobante} ${result.numero} registrada por ${currency.format(result.total)}.`);
       setCart([]);
+      setMedicamentoId("");
+      setCantidad("1");
+      setProductSearch("");
+      setMetodoPago("EFECTIVO");
+      setTipoComprobante("BOLETA");
+      setSelectedClient(null);
       setClientSearch("");
+      setEditingClientId(null);
+      setClientName("");
+      setClientDocument("");
+      setClientPhone("");
+      setClientEmail("");
+      setClientBirthDate("");
       setCatalogReload((current) => current + 1);
       await refresh();
     } catch (requestError) {
@@ -400,6 +429,11 @@ export const VentasPage: React.FC = () => {
   return (
     <main className="container mt-5 sales-page">
       <h2>Ventas</h2>
+      {!caja && (
+        <div className="alert alert-warning" role="alert">
+          Debes abrir caja antes de registrar una venta. <a href="/caja">Ir a Caja</a>.
+        </div>
+      )}
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {message && <div className="alert alert-success" role="status">{message}</div>}
 
@@ -454,6 +488,19 @@ export const VentasPage: React.FC = () => {
             Cancelar edición
           </button>
         )}
+
+        <Modal show={showCajaModal} onHide={() => setShowCajaModal(false)} centered>
+          <Modal.Header closeButton>
+            <Modal.Title>Debe abrir caja</Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            No puedes registrar ventas hasta que abras caja. El monto de apertura se usará para el cierre del turno.
+          </Modal.Body>
+          <Modal.Footer>
+            <button className="btn btn-outline-secondary" type="button" onClick={() => setShowCajaModal(false)}>Cerrar</button>
+            <a className="btn btn-primary" href="/caja">Abrir caja</a>
+          </Modal.Footer>
+        </Modal>
       </section>
 
       <form className="card card-body gap-3 mb-4" onSubmit={(event) => void createSale(event)}>
@@ -633,6 +680,7 @@ export const VentasPage: React.FC = () => {
               className="form-control"
               type="number"
               min="1"
+              max={medicamentoId ? medicineById.get(Number(medicamentoId))?.stock : undefined}
               step="1"
               value={cantidad}
               onChange={(event) => setCantidad(event.target.value)}
@@ -767,7 +815,7 @@ export const VentasPage: React.FC = () => {
             <button
               className="btn btn-primary"
               type="submit"
-              disabled={!promotionRules || loading || cart.length === 0 || medicines.length === 0 || (tipoComprobante === "FACTURA" && !hasInvoiceRuc)}
+              disabled={!caja || !promotionRules || loading || cart.length === 0 || medicines.length === 0 || (tipoComprobante === "FACTURA" && !hasInvoiceRuc)}
             >
               {loading ? "Registrando..." : `Confirmar ${tipoComprobante.toLowerCase()}`}
             </button>

@@ -72,6 +72,40 @@ router.get("/", authJwt, checkRole("Administrador", "Almacenero", "Colaborador")
   })));
 });
 
+router.get("/resumen", authJwt, checkRole("Administrador", "Almacenero", "Colaborador"), async (_req: Request, res: Response) => {
+  const products = await prisma.medicamento.findMany({
+    include: {
+      lotes: {
+        select: {
+          id: true,
+          codigo: true,
+          cantidadDisponible: true,
+          fechaVencimiento: true,
+          precioCompra: true
+        },
+        orderBy: { fechaVencimiento: "asc" }
+      }
+    },
+    orderBy: { nombre: "asc" }
+  });
+
+  res.json(products.map((product) => ({
+    id: product.id,
+    nombre: product.nombre,
+    categoria: product.categoria,
+    precioVenta: product.precioVenta,
+    stockMinimo: product.stockMinimo,
+    stock: product.lotes.reduce((sum, lote) => sum + lote.cantidadDisponible, 0),
+    lotes: product.lotes.map((lote) => ({
+      id: lote.id,
+      codigo: lote.codigo,
+      cantidad: lote.cantidadDisponible,
+      vencimiento: lote.fechaVencimiento,
+      precioCompra: lote.precioCompra
+    }))
+  })));
+});
+
 // Alert endpoint for stock at or below minimum or vencimiento within 30 days
 router.get("/alertas", authJwt, checkRole("Administrador", "Almacenero"), async (_req: Request, res: Response) => {
   const todayInPeru = peruTodayAsUtcDate();

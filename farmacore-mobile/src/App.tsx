@@ -1,4 +1,4 @@
-import { IonApp, IonRouterOutlet, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonItem, IonLabel, IonButton } from '@ionic/react';
+import { IonApp, IonRouterOutlet, IonMenu, IonHeader, IonToolbar, IonTitle, IonContent, IonItem, IonLabel, IonButton, IonAlert } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
 import { Route, Redirect } from 'react-router-dom';
 
@@ -10,13 +10,23 @@ import VentasPage from './pages/Ventas';
 import InventarioPage from './pages/Inventario';
 import ComprasPage from './pages/Compras';
 import ReportesPage from './pages/Reportes';
+import ChangePasswordPage from './pages/ChangePassword';
 
 import { AuthProvider, AuthContext } from './context/AuthContext';
 import { useContext } from 'react';
+import { useState } from 'react';
+import { cajaEstaCerrada } from './api';
 
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token } = useContext(AuthContext);
-  return token ? children : <Redirect to="/login" />;
+  const { token, mustChangePassword } = useContext(AuthContext);
+  if (!token) return <Redirect to="/login" />;
+  return mustChangePassword ? <Redirect to="/cambiar-clave" /> : children;
+};
+
+const RequirePasswordChange: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token, mustChangePassword } = useContext(AuthContext);
+  if (!token) return <Redirect to="/login" />;
+  return mustChangePassword ? children : <Redirect to="/" />;
 };
 
 const RequireRole: React.FC<{ roles: string[]; children: React.ReactNode }> = ({ roles, children }) => {
@@ -33,11 +43,42 @@ export default function App() {
 }
 
 function AppRoutes() {
-  const { role: menuRole, logout } = useContext(AuthContext);
+  const { role: menuRole, username, name, logout } = useContext(AuthContext);
+  const [logoutAlert, setLogoutAlert] = useState<{ header: string; message: string } | null>(null);
+
+  const handleLogout = async () => {
+    if (menuRole !== "Administrador" && menuRole !== "Colaborador") {
+      logout();
+      return;
+    }
+
+    try {
+      if (await cajaEstaCerrada()) {
+        logout();
+        return;
+      }
+      setLogoutAlert({
+        header: "Caja abierta",
+        message: "Debes cerrar la caja antes de cambiar de usuario o cerrar sesión. Cierra esta alerta y ve a Caja."
+      });
+    } catch (error) {
+      setLogoutAlert({
+        header: "No se pudo verificar la caja",
+        message: `La sesión sigue activa. ${(error as Error).message}`
+      });
+    }
+  };
 
   return (
     <IonApp>
       <IonReactRouter>
+          <IonAlert
+            isOpen={logoutAlert !== null}
+            header={logoutAlert?.header}
+            message={logoutAlert?.message}
+            buttons={["Entendido"]}
+            onDidDismiss={() => setLogoutAlert(null)}
+          />
           <IonMenu contentId="main">
             <IonHeader>
               <IonToolbar color="primary">
@@ -49,27 +90,33 @@ function AppRoutes() {
                 <IonLabel>Dashboard</IonLabel>
               </IonItem>
               {menuRole === "Administrador" && <IonItem routerLink="/usuarios" routerDirection="none"><IonLabel>Usuarios</IonLabel></IonItem>}
-              <IonItem routerLink="/caja" routerDirection="none">
+              {(menuRole === "Administrador" || menuRole === "Colaborador") && <IonItem routerLink="/caja" routerDirection="none">
                 <IonLabel>Caja</IonLabel>
-              </IonItem>
-              <IonItem routerLink="/ventas" routerDirection="none">
+              </IonItem>}
+              {(menuRole === "Administrador" || menuRole === "Colaborador") && <IonItem routerLink="/ventas" routerDirection="none">
                 <IonLabel>Ventas</IonLabel>
-              </IonItem>
+              </IonItem>}
               {(menuRole === "Administrador" || menuRole === "Almacenero") && <IonItem routerLink="/inventario" routerDirection="none">
                 <IonLabel>Inventario</IonLabel>
               </IonItem>}
-              {(menuRole === "Administrador" || menuRole === "Almacenero") && <IonItem routerLink="/compras" routerDirection="none">
+              {(menuRole === "Administrador" || menuRole === "Almacenero" || menuRole === "Colaborador") && <IonItem routerLink="/compras" routerDirection="none">
                 <IonLabel>Compras</IonLabel>
               </IonItem>}
               {menuRole === "Administrador" && <IonItem routerLink="/reportes" routerDirection="none">
                 <IonLabel>Reportes</IonLabel>
               </IonItem>}
-              <IonButton expand="block" fill="clear" onClick={logout}>Cerrar sesión</IonButton>
+              <IonItem>
+                <IonLabel>{name ?? username ?? "Usuario"} <small>{username ? `@${username}` : menuRole}</small></IonLabel>
+              </IonItem>
+              <IonButton expand="block" fill="clear" onClick={() => void handleLogout()}>Cerrar sesión</IonButton>
             </IonContent>
           </IonMenu>
 
           <IonRouterOutlet id="main">
             <Route path="/login" component={LoginPage} exact />
+            <Route path="/cambiar-clave" render={() => (
+              <RequirePasswordChange><ChangePasswordPage /></RequirePasswordChange>
+            )} />
             <Route path="/" render={() => (
               <RequireAuth>
                 <DashboardPage />
@@ -82,12 +129,12 @@ function AppRoutes() {
             )} />
             <Route path="/caja" render={() => (
               <RequireAuth>
-                <CajaPage />
+                <RequireRole roles={["Administrador", "Colaborador"]}><CajaPage /></RequireRole>
               </RequireAuth>
             )} />
             <Route path="/ventas" render={() => (
               <RequireAuth>
-                <VentasPage />
+                <RequireRole roles={["Administrador", "Colaborador"]}><VentasPage /></RequireRole>
               </RequireAuth>
             )} />
             <Route path="/inventario" render={() => (
@@ -97,7 +144,7 @@ function AppRoutes() {
             )} />
             <Route path="/compras" render={() => (
               <RequireAuth>
-                <RequireRole roles={["Administrador", "Almacenero"]}><ComprasPage /></RequireRole>
+                <RequireRole roles={["Administrador", "Almacenero", "Colaborador"]}><ComprasPage /></RequireRole>
               </RequireAuth>
             )} />
             <Route path="/reportes" render={() => (

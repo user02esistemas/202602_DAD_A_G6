@@ -11,21 +11,27 @@ const router = Router();
 const createUserSchema = z.object({
   username: z.string().trim().min(3).max(100),
   password: z.string().min(12).max(200),
-  role: z.string().trim().min(1).max(50),
+  role: z.enum(["Administrador", "Colaborador", "Almacenero"]),
   nombre: z.string().trim().min(1).max(200).optional()
 }).strict();
 
 const updateUserSchema = z.object({
   username: z.string().trim().min(3).max(100).optional(),
   password: z.string().min(12).max(200).optional(),
-  role: z.string().trim().min(1).max(50).optional(),
+  role: z.enum(["Administrador", "Colaborador", "Almacenero"]).optional(),
   nombre: z.string().trim().min(1).max(200).optional()
 }).strict();
 
 // List users (admin only)
 router.get("/", authJwt, checkRole("Administrador"), async (_req: Request, res: Response) => {
   const users = await prisma.usuario.findMany({ include: { rol: true } });
-  res.json(users.map(u => ({ id: u.id, username: u.username, role: u.rol.name })));
+  res.json(users.map(u => ({
+    id: u.id,
+    username: u.username,
+    nombre: u.nombre,
+    role: u.rol.name,
+    debeCambiarClave: u.debeCambiarClave
+  })));
 });
 
 // Create user (admin only)
@@ -43,10 +49,29 @@ router.post("/", authJwt, checkRole("Administrador"), async (req: Request, res: 
   if (!rol) return res.status(400).json({ error: "Invalid role" });
 
   const hash = await bcrypt.hash(password, 10);
-  const user = await prisma.usuario.create({
-    data: { username, nombre: nombre?.trim() || username, passwordHash: hash, rolId: rol.id }
-  });
-  res.status(201).json({ id: user.id, username: user.username, role: role });
+  try {
+    const user = await prisma.usuario.create({
+      data: {
+        username,
+        nombre: nombre?.trim() || username,
+        passwordHash: hash,
+        debeCambiarClave: true,
+        rolId: rol.id
+      }
+    });
+    res.status(201).json({
+      id: user.id,
+      username: user.username,
+      nombre: user.nombre,
+      role,
+      debeCambiarClave: true
+    });
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return res.status(409).json({ error: "El nombre de usuario ya está registrado." });
+    }
+    throw error;
+  }
 });
 
 // Update user (admin only)
@@ -59,10 +84,19 @@ router.put("/:id", authJwt, checkRole("Administrador"), async (req: Request, res
     return res.status(400).json({ error: "Datos de usuario no válidos.", details: parsed.error.issues });
   }
   const { username, password, role, nombre } = parsed.data;
-  const updateData: { username?: string; nombre?: string; passwordHash?: string; rolId?: number } = {};
+  const updateData: {
+    username?: string;
+    nombre?: string;
+    passwordHash?: string;
+    rolId?: number;
+    debeCambiarClave?: boolean;
+  } = {};
   if (username) updateData.username = username;
   if (nombre) updateData.nombre = nombre;
-  if (password) updateData.passwordHash = await bcrypt.hash(password, 10);
+  if (password) {
+    updateData.passwordHash = await bcrypt.hash(password, 10);
+    updateData.debeCambiarClave = true;
+  }
   if (role) {
     const rol = await prisma.rol.findUnique({ where: { name: role } });
     if (!rol) return res.status(400).json({ error: "Invalid role" });

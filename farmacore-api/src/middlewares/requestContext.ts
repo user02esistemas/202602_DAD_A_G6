@@ -5,7 +5,7 @@ declare global {
   namespace Express {
     interface Request {
       requestId: string;
-      user: { userId: number; rol: string };
+      user: { userId: number; rol: string; debeCambiarClave: boolean };
     }
   }
 }

@@ -10,7 +10,7 @@
     "seed": "tsx prisma/seed.ts",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
-    "test": "node --import tsx --test src/domain/sales.test.ts src/middlewares/loginRateLimit.test.ts src/services/documentosApi.test.ts"
+    "test": "node --import tsx --test src/domain/sales.test.ts src/middlewares/authJwt.test.ts src/middlewares/loginRateLimit.test.ts src/services/documentosApi.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

@@ -3,14 +3,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.farmacore.app',
   appName: 'FarmaCore',
-  webDir: 'dist',
-  server: {
-    androidScheme: 'http',
-    cleartext: true
-  },
-  android: {
-    allowMixedContent: true
-  }
+  webDir: 'dist'
 };
 
 export default config;

@@ -1,20 +1,23 @@
-name: Deploy FarmaCore to Ubuntu Server
+cd ~/FarmaCore
+mkdir -p .github/workflows
+cat << 'EOF' > .github/workflows/deploy.yml
+name: Deploy FarmaCore
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
 
 jobs:
   deploy:
     runs-on: self-hosted
     steps:
-      - name: Actualizar código desde GitHub
+      - name: Descargar cambios
         run: |
           cd /home/draco/FarmaCore
           git fetch origin main
           git reset --hard origin/main
 
-      - name: Compilar Web (Frontend)
+      - name: Compilar Web
         run: |
           export NVM_DIR="$HOME/.nvm"
           [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
@@ -22,7 +25,7 @@ jobs:
           npm install
           npm run build
 
-      - name: Compilar y reiniciar API (Backend)
+      - name: Compilar y reiniciar API
         run: |
           export NVM_DIR="$HOME/.nvm"
           [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
@@ -32,4 +35,9 @@ jobs:
           npx prisma db push
           npm run build
           pm2 restart farmacore-api
-          pm2 restart farmacore-docs || pm2 start dist/services/documentosApi.js --name farmacore-docs
+          pm2 restart farmacore-docs
+EOF
+
+git add .
+git commit -m "Agregar workflow de despliegue automatico y mejoras en Ventas"
+git push origin main
